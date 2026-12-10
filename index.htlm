@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi des visites médicales</title>
+<style>
+  :root {
+    --fond: #f4f6f7; --carte: #ffffff; --encre: #1b2a31; --discret: #5b6b73;
+    --trait: #d5dde1; --accent: #0f6e6e; --accent-texte: #ffffff;
+    --retard: #b3261e; --retard-fond: #fbe4e2;
+    --planifier: #8a5300; --planifier-fond: #fdeccd;
+    --ajour: #1f6b3f; --ajour-fond: #dff1e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fond: #121a1e; --carte: #1a252a; --encre: #e6eef1; --discret: #9fb0b8;
+      --trait: #33444c; --accent: #4fc3c3; --accent-texte: #0b1f1f;
+      --retard: #ff9c94; --retard-fond: #4a2220;
+      --planifier: #f5c46b; --planifier-fond: #46340f;
+      --ajour: #7fd6a2; --ajour-fond: #17382a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fond); color: var(--encre);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 2.5rem 1.25rem 1.5rem; }
+  h1 {
+    font: 600 2rem/1.2 "Iowan Old Style", Georgia, "Times New Roman", serif;
+    margin: 0 0 .5rem; letter-spacing: -.01em;
+  }
+  .intro { margin: 0 0 1.75rem; color: var(--discret); max-width: 65ch; }
+  label { display: block; font-weight: 600; margin-bottom: .35rem; }
+  .aide { color: var(--discret); font-size: .9rem; margin: 0 0 .5rem; }
+  textarea {
+    width: 100%; min-height: 15rem; padding: .75rem; resize: vertical;
+    font: .9rem/1.5 ui-monospace, "SF Mono", Consolas, monospace;
+    background: var(--carte); color: var(--encre);
+    border: 1px solid var(--trait); border-radius: 6px;
+  }
+  button {
+    margin-top: .75rem; padding: .65rem 1.25rem; font: inherit; font-weight: 600;
+    background: var(--accent); color: var(--accent-texte);
+    border: 0; border-radius: 6px; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #resultat { margin-top: 2rem; }
+  #resume { font-weight: 600; margin: 0 0 .75rem; }
+  #erreurs { color: var(--retard); margin: 0 0 .75rem; font-size: .95rem; }
+  .tableau { overflow-x: auto; border: 1px solid var(--trait); border-radius: 6px; background: var(--carte); }
+  table { width: 100%; border-collapse: collapse; min-width: 680px; }
+  th, td { text-align: left; padding: .6rem .8rem; border-bottom: 1px solid var(--trait); }
+  th { font-weight: 600; color: var(--discret); font-size: .9rem; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .statut { display: inline-block; padding: .1rem .6rem; border-radius: 999px; font-size: .88rem; font-weight: 600; }
+  .s-retard { color: var(--retard); background: var(--retard-fond); }
+  .s-planifier { color: var(--planifier); background: var(--planifier-fond); }
+  .s-ajour { color: var(--ajour); background: var(--ajour-fond); }
+  footer { max-width: 960px; margin: 0 auto; padding: 1rem 1.25rem 2.5rem; color: var(--discret); font-size: .95rem; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Suivi des visites médicales</h1>
+  <p class="intro">Collez la liste des salariés : l’outil calcule la prochaine échéance de chaque visite et indique ceux qui sont en retard ou à planifier.</p>
+
+  <label for="donnees">Données des salariés (CSV)</label>
+  <p class="aide">Colonnes : nom ; poste ; suivi (standard ou renforcé) ; date de la dernière visite (AAAA-MM-JJ ou JJ/MM/AAAA).</p>
+  <textarea id="donnees" spellcheck="false">nom;poste;suivi;derniere_visite
+Camille Martin;Cariste;renforcé;2025-01-20
+Julien Moreau;Préparateur de commandes;renforcé;2024-11-05
+Sophie Bernard;Assistante RH;standard;2022-06-14
+Karim Haddad;Chauffeur-livreur;renforcé;2025-09-30
+Laura Petit;Comptable;standard;2021-03-02
+Thomas Roux;Responsable d'entrepôt;standard;2021-12-20
+Inès Lefèvre;Commerciale;standard;2024-05-17
+Paul Garnier;Cariste;renforcé;2025-02-12</textarea>
+  <button id="calculer" type="button">Calculer les échéances</button>
+
+  <section id="resultat" aria-live="polite" hidden>
+    <p id="resume"></p>
+    <p id="erreurs" hidden></p>
+    <div class="tableau">
+      <table>
+        <thead>
+          <tr><th>Salarié</th><th>Poste</th><th>Suivi</th><th>Dernière visite</th><th>Prochaine échéance</th><th>Délai</th><th>Statut</th></tr>
+        </thead>
+        <tbody id="corps"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Hypothèses de calcul, à adapter : prochaine visite 5 ans après la dernière pour un suivi standard, 2 ans pour un suivi renforcé ; « à planifier » dès 90 jours avant l’échéance.
+  <br><a href="README.md">Lire la fiche de poste de l’agent (README)</a>
+</footer>
+
+<script>
+  // Paramètres modifiables
+  var PERIODE_ANNEES = { standard: 5, renforce: 2 };
+  var SEUIL_JOURS = 90;
+
+  var fmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+  function lireDate(texte) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texte) || /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texte);
+    if (!m) return null;
+    var a, mo, j;
+    if (m[1].length === 4) { a = +m[1]; mo = +m[2]; j = +m[3]; } else { j = +m[1]; mo = +m[2]; a = +m[3]; }
+    var d = new Date(a, mo - 1, j);
+    return d.getFullYear() === a && d.getMonth() === mo - 1 && d.getDate() === j ? d : null;
+  }
+
+  function sansAccent(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+
+  function calculer() {
+    var lignes = document.getElementById("donnees").value.split(/\r?\n/)
+      .map(function (l) { return l.trim(); }).filter(Boolean);
+    var sep = lignes.length && lignes[0].indexOf(";") !== -1 ? ";" : ",";
+    var debut = lignes.length && sansAccent(lignes[0]).indexOf("nom") === 0 ? 1 : 0;
+    var aujourdhui = new Date(); aujourdhui.setHours(0, 0, 0, 0);
+    var resultats = [], erreurs = [];
+
+    for (var i = debut; i < lignes.length; i++) {
+      var c = lignes[i].split(sep).map(function (x) { return x.trim(); });
+      var derniere = c.length >= 4 ? lireDate(c[3]) : null;
+      if (!derniere || !c[0]) { erreurs.push("ligne " + (i + 1)); continue; }
+      var renforce = sansAccent(c[2]).indexOf("renf") === 0;
+      var annees = renforce ? PERIODE_ANNEES.renforce : PERIODE_ANNEES.standard;
+      var echeance = new Date(derniere.getFullYear() + annees, derniere.getMonth(), derniere.getDate());
+      var jours = Math.round((echeance - aujourdhui) / 86400000);
+      var statut = jours < 0 ? "retard" : jours <= SEUIL_JOURS ? "planifier" : "ajour";
+      resultats.push({ nom: c[0], poste: c[1], suivi: renforce ? "Renforcé" : "Standard",
+        derniere: derniere, echeance: echeance, jours: jours, statut: statut });
+    }
+    resultats.sort(function (a, b) { return a.jours - b.jours; });
+
+    var corps = document.getElementById("corps");
+    corps.textContent = "";
+    var libelle = { retard: "En retard", planifier: "À planifier", ajour: "À jour" };
+    var total = { retard: 0, planifier: 0, ajour: 0 };
+
+    resultats.forEach(function (r) {
+      total[r.statut]++;
+      var tr = document.createElement("tr");
+      var delai = r.jours < 0 ? "retard de " + (-r.jours) + " j" : "dans " + r.jours + " j";
+      [r.nom, r.poste, r.suivi, fmt.format(r.derniere), fmt.format(r.echeance), delai].forEach(function (t, k) {
+        var td = document.createElement("td");
+        if (k >= 3) td.className = "num";
+        td.textContent = t;
+        tr.appendChild(td);
+      });
+      var td = document.createElement("td");
+      var badge = document.createElement("span");
+      badge.className = "statut s-" + r.statut;
+      badge.textContent = libelle[r.statut];
+      td.appendChild(badge);
+      tr.appendChild(td);
+      corps.appendChild(tr);
+    });
+
+    document.getElementById("resume").textContent = resultats.length + " salarié(s) : "
+      + total.retard + " en retard, " + total.planifier + " à planifier, " + total.ajour + " à jour (au "
+      + fmt.format(aujourdhui) + ").";
+    var err = document.getElementById("erreurs");
+    err.hidden = erreurs.length === 0;
+    err.textContent = erreurs.length ? "Lignes ignorées, vérifiez le format : " + erreurs.join(", ") + "." : "";
+    document.getElementById("resultat").hidden = false;
+  }
+
+  document.getElementById("calculer").addEventListener("click", calculer);
+</script>
+</body>
+</html>
